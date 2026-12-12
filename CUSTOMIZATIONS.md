@@ -144,3 +144,11 @@ not prove microphone permissions, recognition accuracy, recognizer restart
 latency on the actual audio device, USB pedal firmware behavior, Windows
 installation, or alignment on the physical Elgato display. Those checks require
 real equipment and should be completed before a production shoot.
+
+## Initial automated validation
+
+The fork has 68 passing automated tests, including the 33 original tests.
+Lint and production build pass. Cloudflare repeats these checks before publishing.
+The first production deployment also passed all checks on Node 22; local checks
+were run on Node 26. Physical microphone, foot-pedal and Elgato acceptance testing
+remains manual as described above.
