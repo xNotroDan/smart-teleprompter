@@ -300,7 +300,7 @@ Happy recording!`);
 
   const [fontSize, setFontSize] = useState(32);
   const [margin, setMargin] = useState(20);
-  const [lineHeight, setLineHeight] = useState(1.5);
+  const [lineHeight, setLineHeight] = useState(1.6);
   const [scrollSpeed, setScrollSpeed] = useState(88);
   const [bgColor, setBgColor] = useState("#000000");
   const [textColor, setTextColor] = useState("#ffffff");
@@ -337,7 +337,7 @@ Happy recording!`);
   const [textOpacity, setTextOpacity] = useState(0.8);
   const [aimOpacity, setAimOpacity] = useState(1);
   const [uiOpacity, setUiOpacity] = useState(0.9);
-  const [sidePaddingVw, setSidePaddingVw] = useState(10);
+  const [sidePaddingVw, setSidePaddingVw] = useState(29);
   const [textAlignStyle, setTextAlignStyle] = useState("left");
   const [mirrorX, setMirrorX] = useState(false);
   const [language, setLanguage] = useState("en-US");
@@ -658,8 +658,8 @@ Happy recording!`);
   const defaultSettings = {
     fontSize: 32,
     margin: 20,
-    lineHeight: 1.5,
-    scrollSpeed: 94,
+    lineHeight: 1.6,
+    scrollSpeed: 88,
     bgColor: "#000000",
     textColor: "#ffffff",
     highlightColor: "#ffeb3b",
@@ -677,7 +677,7 @@ Happy recording!`);
     aimOpacity: 1,
     uiOpacity: 0.9,
     paragraphSpacingPx: 4,
-    sidePaddingVw: 20,
+    sidePaddingVw: 29,
     textAlignStyle: "left",
     paragraphHighlightOpacity: 0.2,
     language: "en-US",
@@ -4822,7 +4822,7 @@ Happy recording!`);
                 fontSize: "12px",
                 marginTop: "-8px",
                 marginBottom: "12px",
-                lineHeight: 1.5,
+                lineHeight: 1.6,
               }}
             >
               💡 Recording with a co-host? Start their lines with{" "}
