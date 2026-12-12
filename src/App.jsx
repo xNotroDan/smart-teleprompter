@@ -408,7 +408,8 @@ Happy recording!`);
   const [retakeShortcuts, setRetakeShortcuts] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("tp_retake_shortcuts_v1"));
-      return validShortcuts(saved) ? saved : DEFAULT_SHORTCUTS;
+      const merged = { ...DEFAULT_SHORTCUTS, ...saved };
+      return validShortcuts(merged) ? merged : DEFAULT_SHORTCUTS;
     } catch { return DEFAULT_SHORTCUTS; }
   });
   const [shortcutError, setShortcutError] = useState("");
@@ -2046,6 +2047,8 @@ Happy recording!`);
     }
   };
   retakeActionsRef.current = {
+    scrollUp: () => { if (textContainerRef.current) textContainerRef.current.scrollTop -= 40; },
+    scrollDown: () => { if (textContainerRef.current) textContainerRef.current.scrollTop += 40; },
     retake: position => positionAtWord(sentenceTarget(sentenceStartsRef.current, position)),
     previous: position => positionAtWord(sentenceTarget(sentenceStartsRef.current, position, true)),
     reset: () => positionAtWord(0),
@@ -5038,7 +5041,7 @@ Happy recording!`);
             <p style={{ color: "#ccc", fontSize: 14 }}>
               Defaults: tap R to retake, double tap R for the previous sentence, or hold R for 700 ms to reset.
               Shift+R resets without a long press. Double taps must be within 280 ms; a single tap waits
-              for this window. Voice tracking resumes automatically. Up/Down scroll as before.
+              for this window. Voice tracking resumes automatically. Up/Down scroll as before by default.
               Click a key below and press its replacement. Existing shortcuts are reserved.
             </p>
             {Object.entries(retakeShortcuts).map(([action, binding]) => (
@@ -5053,7 +5056,7 @@ Happy recording!`);
                     if (["Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
                     const next = { ...retakeShortcuts, [action]: { ...binding, key: keyChord(event) } };
                     if (validShortcuts(next)) { setRetakeShortcuts(next); setShortcutError(""); }
-                    else setShortcutError("Choose an unused letter, number or F2–F12 combination and gesture. Existing shortcut keys are reserved.");
+                    else setShortcutError("Choose an unused letter, number, Up/Down arrow or F2–F12 combination and gesture. Existing shortcut keys are reserved.");
                   }} />
                 <select style={{ color: "white", background: "#222", border: "1px solid #555", borderRadius: 6, padding: 4 }} aria-label={SHORTCUT_LABELS[action] + " gesture"} value={binding.gesture}
                   onChange={event => {

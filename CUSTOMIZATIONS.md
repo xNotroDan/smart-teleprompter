@@ -18,8 +18,9 @@ copyright, attribution and visual design remain intact.
 | Hold R for 700 ms | Reset entire script |
 | Shift+R | Reset entire script without holding |
 
-Press `?`, or Settings → Configure keyboard shortcuts, to change each retake
-key combination and gesture. Assign the alternative reset to any unused key
+Press `?`, or Settings → Configure keyboard shortcuts, to change each scroll or retake
+key combination and gesture. Default arrows retain native scrolling and auto-repeat;
+reassigned scroll keys move the script by 40 pixels. Assign the alternative reset to any unused key
 if your pedal sends only short presses. Settings persist locally in
 `tp_retake_shortcuts_v1`; existing display/script settings retain their keys.
 Double taps must arrive within 280 ms after release. Single taps wait for that

@@ -39,12 +39,15 @@ export function sentenceTarget(starts, position, previous = false) {
 }
 
 export const DEFAULT_SHORTCUTS = {
+  scrollUp: { key: 'ArrowUp', gesture: 'tap' },
+  scrollDown: { key: 'ArrowDown', gesture: 'tap' },
   retake: { key: 'r', gesture: 'tap' },
   previous: { key: 'r', gesture: 'double' },
   reset: { key: 'r', gesture: 'hold' },
   resetAlternative: { key: 'Shift+r', gesture: 'tap' },
 };
 export const SHORTCUT_LABELS = {
+  scrollUp: 'Scroll up', scrollDown: 'Scroll down',
   retake: 'Retake Sentence', previous: 'Previous Sentence',
   reset: 'Reset entire script', resetAlternative: 'Reset entire script (alternative)',
 };
@@ -57,7 +60,7 @@ export function isEditing(event) {
 export function validShortcuts(value) {
   if (!value || Object.keys(DEFAULT_SHORTCUTS).some(action =>
     !value[action] || !['tap', 'double', 'hold'].includes(value[action].gesture) ||
-    !/^(?:(?:Ctrl|Alt|Meta|Shift)\+)*(?:[a-z0-9]|F(?:[2-9]|1[0-2]))$/.test(value[action].key) ||
+    !/^(?:(?:Ctrl|Alt|Meta|Shift)\+)*(?:[a-z0-9]|ArrowUp|ArrowDown|F(?:[2-9]|1[0-2]))$/.test(value[action].key) ||
     /^(?:Shift\+)?[vphlsebfm?]$/.test(value[action].key))) return false;
   const bindings = Object.values(value).map(v => `${v.key}:${v.gesture}`);
   return new Set(bindings).size === bindings.length;
@@ -71,7 +74,16 @@ export function createGestureController(getBindings, fire, { doubleMs = 280, hol
     clearTimeout(tapTimer); clearTimeout(holdTimer);
     down = pending = null;
   };
-  const bindingsFor = key => Object.entries(getBindings()).filter(([, b]) => b.key === key);
+  const bindingsFor = key => {
+    const entries = Object.entries(getBindings()).filter(([, b]) => b.key === key);
+    // Preserve native arrow scrolling (including repeat) for the defaults.
+    if (entries.length === 1) {
+      const [action, binding] = entries[0];
+      if ((action === 'scrollUp' || action === 'scrollDown') &&
+          binding.key === DEFAULT_SHORTCUTS[action].key && binding.gesture === 'tap') return [];
+    }
+    return entries;
+  };
   const trigger = (key, gesture) => {
     const entry = bindingsFor(key).find(([, b]) => b.gesture === gesture);
     if (entry) { if (capture) fire(entry[0], snapshot); else fire(entry[0]); }

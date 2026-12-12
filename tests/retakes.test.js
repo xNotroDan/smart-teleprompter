@@ -78,6 +78,15 @@ describe('physical key gestures', () => {
       expect(e.preventDefault).not.toHaveBeenCalled();
     }
   });
+  it('supports configurable scroll shortcuts while keeping default arrows native', () => {
+    vi.useFakeTimers(); const fire = vi.fn();
+    const bindings = { ...DEFAULT_SHORTCUTS, scrollUp: { key: 'u', gesture: 'tap' } };
+    const controller = createGestureController(() => bindings, fire);
+    expect(controller.keydown(event({ key: 'ArrowDown' }))).toBe(false);
+    controller.keydown(event({ key: 'u', code: 'KeyU' }));
+    controller.keyup(event({ key: 'u', code: 'KeyU' }));
+    expect(fire.mock.calls).toEqual([['scrollUp']]);
+  });
   it('validates persisted settings and collisions', () => {
     expect(validShortcuts(DEFAULT_SHORTCUTS)).toBe(true);
     expect(validShortcuts(null)).toBe(false);
