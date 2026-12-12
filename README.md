@@ -123,7 +123,9 @@ npm run preview   # preview the production build
 | `V` | Start/Stop microphone    |
 | `P` | Play/Pause auto-scroll   |
 | `H` | Toggle word highlighting |
-| `R` | Reset to beginning       |
+| `R` | Retake Sentence (single tap) | 
+| Double `R` | Previous Sentence |
+| Hold `R` / `Shift+R` | Reset entire script |
 | `L` | Language selection        |
 | `E` | Settings menu            |
 | `S` | Script editor            |
