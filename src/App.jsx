@@ -1,5 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, memo } from "react";
 import { splitWords, normalizeWord } from "./words";
+import { sentenceStarts, sentenceTarget, DEFAULT_SHORTCUTS, SHORTCUT_LABELS,
+  keyChord, isEditing, validShortcuts, createGestureController } from "./retakes";
 
 // Inline SVG icons (Heroicons v2.1.1 outline, MIT). Inlined instead of
 // loading from unpkg.com so the UI has zero external requests, renders
@@ -261,7 +263,7 @@ KEYBOARD SHORTCUTS
 V - Start/Stop microphone
 P - Play/Pause auto-scroll
 H - Toggle word highlighting
-R - Reset to beginning
+R - Retake Sentence (double tap: Previous Sentence; hold: reset; Shift+R: reset)
 L - Language selection
 E - Settings menu
 S - Script editor
@@ -403,6 +405,19 @@ Happy recording!`);
   const [paragraphSpacingPx, setParagraphSpacingPx] = useState(12);
   const [extraBottomSpacePx, setExtraBottomSpacePx] = useState(0);
 
+  const [retakeShortcuts, setRetakeShortcuts] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("tp_retake_shortcuts_v1"));
+      return validShortcuts(saved) ? saved : DEFAULT_SHORTCUTS;
+    } catch { return DEFAULT_SHORTCUTS; }
+  });
+  const [shortcutError, setShortcutError] = useState("");
+  useEffect(() => {
+    try { localStorage.setItem("tp_retake_shortcuts_v1", JSON.stringify(retakeShortcuts)); } catch { /* Storage may be disabled. */ }
+  }, [retakeShortcuts]);
+  const retakeActionsRef = useRef({});
+  const sentenceStartsRef = useRef([]);
+  const recognitionStartRef = useRef(null);
   const recognitionRef = useRef(null);
   const wordsRef = useRef([]);
   const normalizedWordsRef = useRef([]);
@@ -480,11 +495,14 @@ Happy recording!`);
     } catch (_) {}
 
     rec.onstart = () => {
+      if (recognitionRef.current !== rec) return;
       recognizingRef.current = true;
       micForceStoppedRef && (micForceStoppedRef.current = false);
     };
 
     rec.onresult = (event) => {
+      // Captured callbacks from an aborted recognizer must also be harmless.
+      if (recognitionRef.current !== rec || !isListeningRef.current || micForceStoppedRef.current) return;
       // Αν έχουμε ήδη transcript που τρέχει, μην περιμένεις final
       const hasInterim =
         event.results.length > 0 &&
@@ -523,7 +541,7 @@ Happy recording!`);
       } catch (_) {}
       lastMicResultTsRef.current = performance.now();
 
-      const startIndex = Math.max(currentWordIndexRef.current + 1, 0);
+      const startIndex = recognitionStartRef.current ?? Math.max(currentWordIndexRef.current + 1, 0);
       const currentLine = getLineIdxForWord(currentWordIndexRef.current);
 
       // Χρησιμοποίησε τα tokens που έχουμε υπολογίσει
@@ -551,10 +569,15 @@ Happy recording!`);
         });
         nextIndex = index;
       }
-      if (nextIndex !== -1) setCurrentWordIndex(nextIndex);
+      if (nextIndex !== -1) {
+        recognitionStartRef.current = null;
+        currentWordIndexRef.current = nextIndex;
+        setCurrentWordIndex(nextIndex);
+      }
     };
 
     rec.onerror = (event) => {
+      if (recognitionRef.current !== rec) return;
       console.error("Speech recognition error:", event.error);
       if (
         event.error === "no-speech" ||
@@ -575,6 +598,7 @@ Happy recording!`);
     };
 
     rec.onend = () => {
+      if (recognitionRef.current !== rec) return;
       recognizingRef.current = false;
       if (isListeningRef.current && !micForceStoppedRef.current) {
         if (micRestartTimeoutRef.current)
@@ -590,6 +614,7 @@ Happy recording!`);
   }
 
   function safeRestartRecognition(delayMs = 150) {
+    clearTimeout(micRestartTimeoutRef.current);
     try {
       if (recognitionRef.current) {
         try {
@@ -615,9 +640,9 @@ Happy recording!`);
       if (!SpeechRecognition) return;
       const rec = new SpeechRecognition();
       recognitionRef.current = attachRecognitionHandlers(rec);
-      setTimeout(() => {
+      micRestartTimeoutRef.current = setTimeout(() => {
         try {
-          recognitionRef.current && recognitionRef.current.start();
+          if (recognitionRef.current === rec && isListeningRef.current && !micForceStoppedRef.current) rec.start();
         } catch (_) {}
       }, Math.max(0, delayMs));
     } catch (_) {}
@@ -659,6 +684,7 @@ Happy recording!`);
   };
 
   const resetSettingsToDefault = () => {
+    setRetakeShortcuts(DEFAULT_SHORTCUTS);
     setFontSize(defaultSettings.fontSize);
     setMargin(defaultSettings.margin);
     setLineHeight(defaultSettings.lineHeight);
@@ -1102,6 +1128,7 @@ Happy recording!`);
   useEffect(() => {
     const lines = text.split(/\r?\n/);
     linesRawRef.current = lines;
+    sentenceStartsRef.current = sentenceStarts(text, language);
     // splitWords also segments unspaced scripts (Chinese/Japanese/Thai)
     const linesSplit = lines.map((ln) => splitWords(ln));
     const linesWords = linesSplit.map((sp) => sp.words);
@@ -1129,7 +1156,7 @@ Happy recording!`);
     setLinesGlue(linesSplit.map((sp) => sp.glue));
     setLineStartIndex(starts);
     setLineIsCoHost(lineIsCoHostArr);
-  }, [text]);
+  }, [text, language]);
 
   useEffect(() => {
     if (!hasInitialCenterRef.current && linesWords && linesWords.length > 0) {
@@ -1647,9 +1674,8 @@ Happy recording!`);
     }
 
     return () => {
-      try {
-        recognitionRef.current && recognitionRef.current.stop();
-      } catch (_) {}
+      hardStopRecognition();
+      clearTimeout(speakingTimeoutRef.current);
     };
   }, []);
 
@@ -1872,9 +1898,8 @@ Happy recording!`);
 
   useEffect(() => {
     const onKeyDown = (e) => {
-      const tag =
-        e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
-      if (tag === "input" || tag === "textarea" || e.isComposing) return;
+      if (isEditing(e) || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (Object.values(retakeShortcuts).some(binding => binding.key === keyChord(e))) return;
       if (e.key === "v" || e.key === "V") {
         e.preventDefault();
         toggleListening();
@@ -1888,11 +1913,6 @@ Happy recording!`);
       if (e.key === "h" || e.key === "H") {
         e.preventDefault();
         setShowHighlight((v) => !v);
-        return;
-      }
-      if (e.key === "r" || e.key === "R") {
-        e.preventDefault();
-        resetPosition();
         return;
       }
       if (e.key === "l" || e.key === "L") {
@@ -1950,7 +1970,7 @@ Happy recording!`);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isListening, isPlaying, showHighlight, showShortcuts]);
+  }, [isListening, isPlaying, showHighlight, showShortcuts, retakeShortcuts, showEditor, showSettings, showAddScript, showResetConfirm, deleteScriptConfirm]);
 
   // Recompute language menu position when opened
   useEffect(() => {
@@ -1972,10 +1992,10 @@ Happy recording!`);
     }
     autoLastTsRef.current = 0;
 
-    // Stop listening
-    try {
-      if (recognitionRef.current) recognitionRef.current.stop();
-    } catch (_) {}
+    // Stop listening and invalidate queued callbacks.
+    isListeningRef.current = false;
+    hardStopRecognition();
+    recognitionStartRef.current = null;
     setIsListening(false);
     setIsPlaying(false);
 
@@ -1997,6 +2017,62 @@ Happy recording!`);
       programmaticScrollRef.current = false;
     }, 0);
   };
+
+  // Shared by clicking and retakes; keep rendering/alignment in the existing
+  // centerOnWordIndex path, while giving the matcher a fresh inclusive anchor.
+  const positionAtWord = (index) => {
+    if (index < 0 || !wordsRef.current.length) return;
+    const listening = isListeningRef.current;
+    hardStopRecognition();
+    if (autoRafIdRef.current) cancelAnimationFrame(autoRafIdRef.current);
+    if (autoScrollInterval.current) clearInterval(autoScrollInterval.current);
+    autoRafIdRef.current = autoScrollInterval.current = null;
+    setIsPlaying(false);
+    setUserIsInteracting(false);
+    clearTimeout(userInteractTimeoutRef.current);
+    clearTimeout(speakingTimeoutRef.current);
+    setIsSpeaking(false);
+    scrollAnimTokenRef.current++;
+    prevLineIdxRef.current = -1;
+    prevVisualLineIdxRef.current = -1;
+    recognitionStartRef.current = index;
+    currentWordIndexRef.current = index;
+    setCurrentWordIndex(index);
+    centerOnWordIndex(index, "auto");
+    lastMicResultTsRef.current = performance.now();
+    if (listening) {
+      micForceStoppedRef.current = false;
+      safeRestartRecognition(0);
+    }
+  };
+  retakeActionsRef.current = {
+    retake: position => positionAtWord(sentenceTarget(sentenceStartsRef.current, position)),
+    previous: position => positionAtWord(sentenceTarget(sentenceStartsRef.current, position, true)),
+    reset: () => positionAtWord(0),
+    resetAlternative: () => positionAtWord(0),
+  };
+  useEffect(() => {
+    const controller = createGestureController(() => retakeShortcuts,
+      (action, position) => retakeActionsRef.current[action](position),
+      { capture: () => currentWordIndexRef.current });
+    const down = event => controller.keydown(event);
+    const up = event => controller.keyup(event);
+    const cancel = () => controller.cancel();
+    const focus = event => { if (isEditing(event)) cancel(); };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", cancel);
+    window.addEventListener("focusin", focus);
+    document.addEventListener("visibilitychange", cancel);
+    return () => {
+      cancel();
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("focusin", focus);
+      document.removeEventListener("visibilitychange", cancel);
+    };
+  }, [retakeShortcuts]);
 
   // ---- WebMCP: expose teleprompter controls to browser AI agents ----
   // Keep the latest handlers/state reachable from tool callbacks without
@@ -2573,7 +2649,7 @@ Happy recording!`);
           <IconButton uiOpacity={uiOpacity}
             onClick={resetPosition}
             ariaLabel="Reset"
-            tooltipTitle="Reset (R)"
+            tooltipTitle="Reset to beginning"
             tooltipDesc="Go to start and stop modes"
             style={{ background: "#0f0f0f" }}
           >
@@ -2731,6 +2807,11 @@ Happy recording!`);
               </button>
             </div>
           </div>
+          {!showEditor && <p style={{ color: "#ccc", fontSize: 14 }}>
+            Default retake controls: tap R for Retake Sentence, double tap for Previous Sentence,
+            hold R or press Shift+R to reset. Voice tracking stays enabled.
+            {" "}<button style={{ color: "white", textDecoration: "underline" }} onClick={() => setShowShortcuts(true)}>Configure keyboard shortcuts</button>
+          </p>}
           {showEditor ? (
             <div>
               <textarea
@@ -4346,7 +4427,7 @@ Happy recording!`);
                 textColor={textColor}
                 paragraphSpacingPx={paragraphSpacingPx}
                 paragraphHighlightOpacity={paragraphHighlightOpacity}
-                onWordClick={setCurrentWordIndex}
+                onWordClick={positionAtWord}
               />
             );
           })}
@@ -4954,11 +5035,47 @@ Happy recording!`);
                 ×
               </button>
             </div>
+            <p style={{ color: "#ccc", fontSize: 14 }}>
+              Defaults: tap R to retake, double tap R for the previous sentence, or hold R for 700 ms to reset.
+              Shift+R resets without a long press. Double taps must be within 280 ms; a single tap waits
+              for this window. Voice tracking resumes automatically. Up/Down scroll as before.
+              Click a key below and press its replacement. Existing shortcuts are reserved.
+            </p>
+            {Object.entries(retakeShortcuts).map(([action, binding]) => (
+              <div key={action} style={{ display: "flex", gap: 8, marginBottom: 8, color: "#ccc", alignItems: "center" }}>
+                <label style={{ flex: 1 }} htmlFor={"shortcut-" + action}>{SHORTCUT_LABELS[action]}</label>
+                <input id={"shortcut-" + action} aria-label={SHORTCUT_LABELS[action] + " key"}
+                  value={binding.key} readOnly style={{ width: 90, border: "1px solid #555", borderRadius: 6, padding: "4px 6px", color: "white", background: "#222" }}
+                  onKeyDown={event => {
+                    event.stopPropagation();
+                    if (event.key === "Tab") return;
+                    event.preventDefault();
+                    if (["Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
+                    const next = { ...retakeShortcuts, [action]: { ...binding, key: keyChord(event) } };
+                    if (validShortcuts(next)) { setRetakeShortcuts(next); setShortcutError(""); }
+                    else setShortcutError("Choose an unused letter, number or F2–F12 combination and gesture. Existing shortcut keys are reserved.");
+                  }} />
+                <select style={{ color: "white", background: "#222", border: "1px solid #555", borderRadius: 6, padding: 4 }} aria-label={SHORTCUT_LABELS[action] + " gesture"} value={binding.gesture}
+                  onChange={event => {
+                    const next = { ...retakeShortcuts, [action]: { ...binding, gesture: event.target.value } };
+                    if (validShortcuts(next)) { setRetakeShortcuts(next); setShortcutError(""); }
+                    else setShortcutError("This key and gesture are already assigned.");
+                  }}>
+                  <option value="tap">Single tap</option><option value="double">Double tap</option><option value="hold">Hold</option>
+                </select>
+              </div>
+            ))}
+            {shortcutError && <p role="alert" style={{ color: "#ffab91" }}>{shortcutError}</p>}
+            <button style={{ color: "white", background: "#222", border: "1px solid #555", borderRadius: 6, padding: "6px 10px", marginBottom: 12 }} onClick={() => { setRetakeShortcuts(DEFAULT_SHORTCUTS); setShortcutError(""); }}>Restore retake shortcuts</button>
             {[
               ["V", "Start / Stop microphone"],
               ["P", "Play / Pause auto-scroll"],
               ["H", "Toggle word highlighting"],
-              ["R", "Reset to beginning"],
+              [retakeShortcuts.retake.key + " (" + retakeShortcuts.retake.gesture + ")", "Retake Sentence"],
+              [retakeShortcuts.previous.key + " (" + retakeShortcuts.previous.gesture + ")", "Previous Sentence"],
+              [retakeShortcuts.reset.key + " (" + retakeShortcuts.reset.gesture + ")", "Reset entire script"],
+              [retakeShortcuts.resetAlternative.key + " (" + retakeShortcuts.resetAlternative.gesture + ")", "Reset alternative"],
+              ["↑ / ↓", "Scroll up / down"],
               ["L", "Language selection"],
               ["E", "Settings menu"],
               ["S", "Script editor"],

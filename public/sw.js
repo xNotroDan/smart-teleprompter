@@ -15,10 +15,10 @@
  *  - other same-origin GET (icons, manifest, images) -> stale-while-revalidate
  */
 
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "__BUILD_ID__";
 const CACHE_NAME = `tp-cache-${CACHE_VERSION}`;
 
-const PRECACHE_URLS = ["/", "/app.html", "/manifest.json", "/logo.svg"];
+const PRECACHE_URLS = ["/", "/app.html", "/manifest.json", "/logo.svg", "/web-app-manifest-192x192.png", "/web-app-manifest-512x512.png" /* BUILD_ASSETS */];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -35,7 +35,7 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+          keys.filter((k) => k.startsWith("tp-cache-") && k !== CACHE_NAME).map((k) => caches.delete(k))
         )
       )
       .then(() => self.clients.claim())
@@ -53,10 +53,11 @@ self.addEventListener("fetch", (event) => {
   // 1) Navigations / HTML: network-first, cache fallback for offline
   if (request.mode === "navigate" || url.pathname.endsWith(".html")) {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: "no-cache" })
         .then((response) => {
+          if (!response.ok) throw new Error("Offline fallback");
           const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => response.ok && cache.put(request, copy)));
           return response;
         })
         .catch(() =>
@@ -76,7 +77,7 @@ self.addEventListener("fetch", (event) => {
           cached ||
           fetch(request).then((response) => {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => response.ok && cache.put(request, copy)));
             return response;
           })
       )
@@ -87,10 +88,11 @@ self.addEventListener("fetch", (event) => {
   // 3) Everything else same-origin: stale-while-revalidate
   event.respondWith(
     caches.match(request).then((cached) => {
-      const network = fetch(request)
+      const network = fetch(request, { cache: "no-cache" })
         .then((response) => {
+          if (!response.ok) throw new Error("Offline fallback");
           const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => response.ok && cache.put(request, copy)));
           return response;
         })
         .catch(() => cached);

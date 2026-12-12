@@ -1,3 +1,5 @@
+> **Notro custom fork:** hands-free sentence retakes for a three-button foot pedal. [Live app](https://notro-teleprompter.pages.dev/app) · [Custom controls, architecture and update guide](CUSTOMIZATIONS.md). Original application and MIT attribution are preserved below.
+
 # 🎬 Smart Teleprompter
 
 A free, open-source teleprompter application that uses real-time speech recognition to automatically follow your voice as you read. Perfect for content creators, presenters, and anyone who needs a professional teleprompter solution.

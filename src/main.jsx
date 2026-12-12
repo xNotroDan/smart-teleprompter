@@ -9,6 +9,9 @@ root.render(<SmartTeleprompter />);
 // PROD-only so `vite dev` is never served stale files from the cache.
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(registration => {
+      // Check when returning to the app. Never reload an active filming session.
+      window.addEventListener("focus", () => registration.update().catch(() => {}));
+    }).catch(() => {});
   });
 }

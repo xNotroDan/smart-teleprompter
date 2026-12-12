@@ -1,6 +1,6 @@
 {
-  "name": "Smart Teleprompter",
-  "short_name": "Teleprompter",
+  "name": "Notro Teleprompter",
+  "short_name": "Notro Prompter",
   "description": "Free, open-source voice-controlled teleprompter with real-time speech tracking",
   "start_url": "/app.html",
   "display": "standalone",
@@ -17,5 +17,7 @@
       "sizes": "512x512",
       "type": "image/png"
     }
-  ]
+  ],
+  "id": "/app.html",
+  "scope": "/"
 }
